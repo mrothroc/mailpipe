@@ -14,23 +14,25 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/mrothroc/agentio"
+	"github.com/mrothroc/mailpipe/pkg/attention"
 	"github.com/mrothroc/mailpipe/pkg/stage"
 	"github.com/mrothroc/mailpipe/pkg/store"
 )
 
 // importRecord is one line of an import-verdicts file.
 type importRecord struct {
-	InternetMessageID string             `json:"internet_message_id"`
-	Sender            string             `json:"sender"`
-	Stage             string             `json:"stage"`
-	Labels            []string           `json:"labels"`
-	Scores            map[string]float64 `json:"scores"`
-	Action            string             `json:"action"`
-	Reason            string             `json:"reason"`
-	CostUSD           float64            `json:"cost_usd"`
-	Final             bool               `json:"final"`
-	Provenance        string             `json:"provenance"`
-	At                string             `json:"at"`
+	Attention         []attention.Finding `json:"attention,omitempty"`
+	InternetMessageID string              `json:"internet_message_id"`
+	Sender            string              `json:"sender"`
+	Stage             string              `json:"stage"`
+	Labels            []string            `json:"labels"`
+	Scores            map[string]float64  `json:"scores"`
+	Action            string              `json:"action"`
+	Reason            string              `json:"reason"`
+	CostUSD           float64             `json:"cost_usd"`
+	Final             bool                `json:"final"`
+	Provenance        string              `json:"provenance"`
+	At                string              `json:"at"`
 }
 
 var importStageName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
@@ -58,7 +60,7 @@ func readImport(path string) ([]importRecord, error) {
 		if err := dec.Decode(&r); err != nil {
 			return nil, bad(err.Error())
 		}
-		v := stage.Verdict{Labels: r.Labels, Scores: r.Scores, Action: r.Action, CostUSD: r.CostUSD}
+		v := stage.Verdict{Attention: r.Attention, Labels: r.Labels, Scores: r.Scores, Action: r.Action, CostUSD: r.CostUSD}
 		switch {
 		case strings.TrimSpace(r.InternetMessageID) == "" || strings.TrimSpace(r.Sender) == "":
 			return nil, bad("internet_message_id and sender are required")
@@ -122,7 +124,7 @@ func newImportCommand(deps Deps) *cobra.Command {
 					}
 					pending[key] = true
 					sum.added++
-					add = append(add, store.Verdict{N: m.N, Stage: r.Stage, Labels: r.Labels, Scores: r.Scores, Action: r.Action,
+					add = append(add, store.Verdict{Attention: r.Attention, N: m.N, Stage: r.Stage, Labels: r.Labels, Scores: r.Scores, Action: r.Action,
 						Reason: r.Reason, CostUSD: r.CostUSD, Final: r.Final, Provenance: r.Provenance, At: r.At})
 				}
 				if !attached {
@@ -209,6 +211,18 @@ func newPlanCommand(deps Deps) *cobra.Command {
 			scope := "folder=" + folder
 			if only != "" {
 				scope += " action=" + only
+			}
+			targets := map[int64]bool{}
+			for _, it := range items {
+				if it.Action == stage.Delete {
+					targets[it.N] = true
+				}
+			}
+			if err = requireAttentionCoverage(ctx, s, c, targets); err != nil {
+				return err
+			}
+			if err = reportAttention(ctx, s, agent, c); err != nil {
+				return err
 			}
 			id, err := s.CreatePlan(ctx, scope, items)
 			if err != nil {

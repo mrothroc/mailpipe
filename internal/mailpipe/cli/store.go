@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mrothroc/mailpipe/internal/mailpipe/config"
+	"github.com/mrothroc/mailpipe/pkg/attention"
 	"github.com/mrothroc/mailpipe/pkg/mailbox"
 	"github.com/mrothroc/mailpipe/pkg/store"
 )
@@ -205,7 +206,19 @@ func (s *commandStore) LatestVerdicts(ctx context.Context, f store.Filter) (map[
 	for ref, vs := range rows {
 		out[ref.N] = vs
 	}
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	items, e := s.attentionItems(ctx)
+	if e != nil {
+		return nil, e
+	}
+	for _, i := range items {
+		if attention.Unresolved(i.State) {
+			out[i.N] = append(out[i.N], store.Verdict{Stage: "attention-protection", Labels: []string{"unresolved"}, Action: "keep", Reason: i.Reason})
+		}
+	}
+	return out, nil
 }
 func (s *commandStore) ByMessageID(ctx context.Context, id string) ([]store.Message, error) {
 	if s.bound == nil {

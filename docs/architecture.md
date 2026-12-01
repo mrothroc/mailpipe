@@ -39,6 +39,7 @@ The table is generated from each package's doc comment (`tools/docgen`). Keep th
 | `internal/mailpipe/cli` | Package cli implements the mailpipe command line. |
 | `internal/mailpipe/config` | Package config reads private provider configuration, configured principal and account/collection routing, external-processing consent, stages and policy. |
 | `pkg/apply` | Package apply carries out a stored plan against the mailbox. |
+| `pkg/attention` | Package attention defines consequential-mail findings and explicit owner decisions. |
 | `pkg/document` | Package document reads an email's MIME source into the parts a filing step needs: its headers, text and HTML bodies, inline images and attachments, and an offline HTML page for rendering it (inline images embedded, remote resources removed, so rendering never fetches anything). |
 | `pkg/graph` | Package graph is a thin Microsoft Graph client: bearer auth, immutable message ids (stable across folder moves), text bodies, throttling retries and paging. |
 | `pkg/graphmail` | Package graphmail adapts Microsoft Graph mailbox data and reviewed operations to the provider-neutral mailbox contract. |

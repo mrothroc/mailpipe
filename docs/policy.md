@@ -10,7 +10,7 @@ The policy turns each message's latest verdict from every stage into one action:
   - `older_than` ("7d", "36h"): the rule applies only to mail at least that old. Durations are chosen by the user; there are no built-in retention periods.
   - `unless` (a list of `stage:label`): skip the rule for mail carrying any of those labels, for example records that are waiting to be filed.
   - `no_block`: the deletion never blocks the sender. Use it for mail that simply expires, from senders whose new mail is wanted.
-  - `hold` (with `senders` and `older_than`): sets that sender's lifetime. Their mail is kept until it is that old, whatever other rules say, then the rule applies even over keep rules. Only the allowlist still wins. This allows a private sender-specific lifetime to override general label rules.
+  - `hold` (with `senders` and `older_than`): sets that sender's lifetime. Their mail is kept until it is that old, whatever other rules say, then the rule applies even over keep rules. See [the decision code](../pkg/policy/policy.go) for stage-keep precedence and [attention](attention.md) for unresolved obligations. This allows a private sender-specific lifetime to override general label rules.
 - **`block_senders`:** all their mail is deleted and the sender is blocked. A keep still wins.
 - **`junk_senders`:** a server rule moves their new mail to Junk. They are never blocked.
 - **`never_block`:** single messages may be deleted, but the sender never joins the blocklist. Use it for platforms (such as shared notification services) that also send mail worth having.

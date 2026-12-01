@@ -276,6 +276,13 @@ func (a *AccountStore) CreateBoundPlan(ctx context.Context, scope string, items 
 			return e
 		}
 		for _, item := range items {
+			if item.Action == "delete" {
+				if blocked, e := unresolvedAttention(ctx, q, item.N); e != nil {
+					return e
+				} else if blocked {
+					return stale("unresolved attention; cannot plan deletion")
+				}
+			}
 			m, e := a.getMessage(ctx, q, mailbox.LocalRef{AccountID: a.account.ID, N: item.N})
 			if e != nil {
 				return e
@@ -370,6 +377,12 @@ func (a *AccountStore) planExpected(ctx context.Context, q sqlAccess, id int64, 
 	return
 }
 func (a *AccountStore) reviewed(ctx context.Context, q sqlAccess, id int64, ref mailbox.LocalRef) (out mailbox.ReviewedAction, err error) {
+	if blocked, e := unresolvedAttention(ctx, q, ref.N); e != nil {
+		return out, e
+	} else if blocked {
+		return out, stale("unresolved attention; owner decision required")
+	}
+
 	expected, epochs, _, e := a.planExpected(ctx, q, id, ref)
 	if e != nil {
 		return out, e

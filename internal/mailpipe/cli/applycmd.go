@@ -53,6 +53,19 @@ func newApplyCommand(deps Deps) *cobra.Command {
 			if err != nil {
 				return agentio.NewError(err.Error(), "mailpipe plan list")
 			}
+			c, err := loadStages()
+			if err != nil {
+				return err
+			}
+			targets := map[int64]bool{}
+			for _, it := range items {
+				if it.Action == stage.Delete {
+					targets[it.N] = true
+				}
+			}
+			if err = requireAttentionCoverage(ctx, s, c, targets); err != nil {
+				return err
+			}
 			g, err := lazyGraphProvider(cmd.Context(), deps)()
 			if err != nil {
 				return err

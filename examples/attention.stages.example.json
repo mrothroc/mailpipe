@@ -1,0 +1,11 @@
+{
+  "stages": [
+    {
+      "name": "attention",
+      "type": "attention"
+    }
+  ],
+  "policy": {
+    "rules": []
+  }
+}

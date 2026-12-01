@@ -21,8 +21,11 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const schemaVersion = 2
+const schemaVersion = 3
 const providerSchema = `
+create table if not exists attention_items(id integer primary key,n integer not null references messages(n),source text not null,finding_key text not null,finding text not null,state text not null check(state in ('open','acknowledged','snoozed','resolved','dismissed')),snoozed_until text not null default '',created_at text not null,updated_at text not null,unique(n,source,finding_key));
+create table if not exists attention_events(id integer primary key,item_id integer not null references attention_items(id),kind text not null,detail text not null,at text not null);
+
 create table if not exists legacy_reconciliations(singleton integer primary key check(singleton=1),account_id text not null,provider_id text not null,source_digest text not null,reconciliation_digest text not null,receipt text not null,unique(account_id,provider_id));
 create table if not exists legacy_reconciliation_items(n integer primary key,account_id text not null,provider_id text not null,item text not null,foreign key(n,account_id,provider_id) references messages(n,account_id,provider_id),foreign key(account_id,provider_id) references legacy_reconciliations(account_id,provider_id));
 create table if not exists store_binding(singleton integer primary key check(singleton=1),account_id text not null,provider_id text not null,generation integer not null check(generation>0),bound_at text not null);
@@ -108,7 +111,7 @@ func schemaCurrent(ctx context.Context, q sqlAccess) (bool, error) {
 	if e != nil {
 		return false, e
 	}
-	known := map[string]bool{"legacy_reconciliations": true, "legacy_reconciliation_items": true, "messages": true, "sync_state": true, "verdicts": true, "plans": true, "plan_items": true, "actions": true, "store_binding": true, "collections": true, "memberships": true, "imap_locators": true, "provider_sync_state": true, "sync_passes": true, "sync_pages": true, "sync_seen": true}
+	known := map[string]bool{"attention_items": true, "attention_events": true, "legacy_reconciliations": true, "legacy_reconciliation_items": true, "messages": true, "sync_state": true, "verdicts": true, "plans": true, "plan_items": true, "actions": true, "store_binding": true, "collections": true, "memberships": true, "imap_locators": true, "provider_sync_state": true, "sync_passes": true, "sync_pages": true, "sync_seen": true}
 	for names.Next() {
 		var typ, name string
 		if e = names.Scan(&typ, &name); e != nil {

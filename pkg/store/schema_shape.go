@@ -272,7 +272,9 @@ func validateShapes(ctx context.Context, q sqlAccess, version int) (repair bool,
 			}
 		}
 		if !present {
-			if version == 1 && (name == "legacy_reconciliations" || name == "legacy_reconciliation_items") {
+			if version < 3 && (name == "attention_items" || name == "attention_events") {
+				repair = true
+			} else if version == 1 && (name == "legacy_reconciliations" || name == "legacy_reconciliation_items") {
 				repair = true
 			} else if version == 0 {
 				if name == "messages" || name == "plans" || name == "plan_items" || name == "actions" || name == "verdicts" || name == "sync_state" {

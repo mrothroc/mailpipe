@@ -14,6 +14,7 @@ import (
 
 	"github.com/mrothroc/agentio"
 	"github.com/mrothroc/mailpipe/internal/mailpipe/config"
+	"github.com/mrothroc/mailpipe/pkg/attention"
 	"github.com/mrothroc/mailpipe/pkg/policy"
 	"github.com/mrothroc/mailpipe/pkg/stage"
 	"github.com/mrothroc/mailpipe/pkg/store"
@@ -39,6 +40,7 @@ func previewLine(s string) string {
 }
 
 type digestRow struct {
+	Attention []attention.Item
 	store.Message
 	Decision string
 	Reasons  []string
@@ -78,16 +80,62 @@ func newDigestCommand(deps Deps) *cobra.Command {
 				return err
 			}
 			defer s.Close()
-			if total, err := s.Count(ctx, store.Filter{}); err != nil {
+			total, err := s.Count(ctx, store.Filter{})
+			if err != nil {
 				return err
-			} else if total == 0 {
-				return agentio.NewDataError("no messages stored yet", "mailpipe sync")
 			}
 			ms, err := s.Messages(ctx, filter)
 			if err != nil {
 				return err
 			}
+			attentionItems, err := s.attentionItems(ctx)
+			if err != nil {
+				return err
+			}
+			byN := map[int64][]attention.Item{}
+			present := map[int64]bool{}
+			for _, m := range ms {
+				present[m.N] = true
+			}
+			attentionOrder(attentionItems, time.Now())
+			priority := map[int64]int{}
+			for _, i := range attentionItems {
+				if i.Visible(time.Now()) {
+					if _, ok := priority[i.N]; !ok {
+						priority[i.N] = len(priority)
+					}
+					byN[i.N] = append(byN[i.N], i)
+					if !present[i.N] {
+						m, ok, e := s.Get(ctx, i.N)
+						if e != nil {
+							return e
+						}
+						if !ok {
+							m = store.Message{N: i.N, Sender: i.Sender, Subject: i.Subject}
+						}
+						ms = append(ms, m)
+						present[i.N] = true
+					}
+				}
+			}
+			if err = reportAttention(ctx, s, agent, c); err != nil {
+				return err
+			}
+			sort.SliceStable(ms, func(i, j int) bool {
+				a, ai := priority[ms[i].N]
+				b, bi := priority[ms[j].N]
+				if ai != bi {
+					return ai
+				}
+				if ai {
+					return a < b
+				}
+				return false
+			})
 			if len(ms) == 0 {
+				if total == 0 {
+					return agentio.NewDataError("no messages stored yet", "mailpipe sync")
+				}
 				return agentio.NewDataError("no messages match", "mailpipe digest --help")
 			}
 			latest, err := s.LatestVerdicts(ctx, filter)
@@ -99,9 +147,16 @@ func newDigestCommand(deps Deps) *cobra.Command {
 			rows := make([]digestRow, len(ms))
 			counts := map[string]int{}
 			for i, m := range ms {
-				r := digestRow{Message: m, Labels: []string{}}
+				r := digestRow{Message: m, Labels: []string{}, Attention: byN[m.N]}
 				d := pol.Decide(policyMessage(m), latest[m.N], now)
 				r.Decision, r.Reasons = d.Action, d.Reasons
+				if len(r.Attention) > 0 {
+					r.Decision = stage.Keep
+					r.Reasons = append(r.Reasons, "attention:unresolved")
+					i := r.Attention[0]
+					r.Preview = "Needs attention; " + i.DeadlineText + "; " + i.RequestedAction
+					r.Labels = append(r.Labels, "attention:"+i.State)
+				}
 				for _, v := range latest[m.N] {
 					for _, l := range v.Labels {
 						r.Labels = append(r.Labels, v.Stage+":"+l)
@@ -120,9 +175,13 @@ func newDigestCommand(deps Deps) *cobra.Command {
 						strings.Join(r.Labels, ","), previewLine(r.Preview)}
 				},
 				func(r digestRow) map[string]any {
-					return map[string]any{"n": r.N, "received": received(r.Received), "folder": r.Folder, "sender": r.Sender,
+					out := map[string]any{"n": r.N, "received": received(r.Received), "folder": r.Folder, "sender": r.Sender,
 						"sender_name": r.SenderName, "subject": r.Subject, "read": r.IsRead, "attachments": r.HasAttachments,
 						"decision": r.Decision, "reasons": r.Reasons, "labels": r.Labels, "preview": previewLine(r.Preview)}
+					if len(r.Attention) > 0 {
+						out["attention"] = r.Attention
+					}
+					return out
 				}); err != nil {
 				return err
 			}

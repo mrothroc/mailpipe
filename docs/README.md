@@ -7,6 +7,7 @@ output. A checkout's `bin/mailpipe` and the executable on `PATH` can differ.
 |---|---|
 | Install and get started | [Project README](../README.md) |
 | Configure an account and processing consent | [Providers](providers.md) |
+| Review consequential mail and owner decisions | [Attention](attention.md) |
 | Run and review a scan | [Operations](operations.md) |
 | Diagnose binding, migration or interrupted work | [Recovery](recovery.md) |
 | Reconcile unavailable historical Graph references | [Reviewed reconciliation](graph-reconciliation.md) |
