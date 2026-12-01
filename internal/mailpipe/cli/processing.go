@@ -3,7 +3,7 @@ package cli
 import "github.com/mrothroc/agentio"
 
 func authorizeProcessing(s *commandStore, kind string) error {
-	model := kind == "jev" || kind == "template"
+	model := kind == "attention" || kind == "jev" || kind == "template"
 	external := kind == "exec" || kind == "hook"
 	if !model && !external {
 		return nil

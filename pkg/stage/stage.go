@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/mrothroc/mailpipe/pkg/attention"
 	"math"
 	"strings"
 )
@@ -49,18 +50,27 @@ type Message struct {
 
 // Verdict is a stage's judgement of one message.
 type Verdict struct {
-	Stage      string             `json:"stage"`
-	Labels     []string           `json:"labels,omitempty"`
-	Scores     map[string]float64 `json:"scores,omitempty"`
-	Action     string             `json:"action,omitempty"`
-	Reason     string             `json:"reason,omitempty"`
-	CostUSD    float64            `json:"cost_usd,omitempty"`
-	Final      bool               `json:"final,omitempty"`
-	Provenance string             `json:"provenance,omitempty"`
+	Attention  []attention.Finding `json:"attention,omitempty"`
+	Stage      string              `json:"stage"`
+	Labels     []string            `json:"labels,omitempty"`
+	Scores     map[string]float64  `json:"scores,omitempty"`
+	Action     string              `json:"action,omitempty"`
+	Reason     string              `json:"reason,omitempty"`
+	CostUSD    float64             `json:"cost_usd,omitempty"`
+	Final      bool                `json:"final,omitempty"`
+	Provenance string              `json:"provenance,omitempty"`
 }
 
 // Validate checks a verdict against the contract.
 func (v Verdict) Validate() error {
+	if len(v.Attention) > 16 {
+		return errors.New("attention: too many findings")
+	}
+	for _, f := range v.Attention {
+		if e := f.Validate(); e != nil {
+			return e
+		}
+	}
 	switch v.Action {
 	case "", Keep, Quarantine, Delete, Digest:
 	default:

@@ -54,8 +54,9 @@ type OpenRouter struct {
 
 // StageDef defines one stage.
 type StageDef struct {
+	Attention      bool             `json:"attention,omitempty"`
 	Name           string           `json:"name"`
-	Type           string           `json:"type"` // allowlist, honeypot, jev, exec, hook, sender_cache, template
+	Type           string           `json:"type"` // allowlist, honeypot, jev, attention, exec, hook, sender_cache, template
 	Command        []string         `json:"command,omitempty"`
 	TimeoutSeconds int              `json:"timeout_seconds,omitempty"`
 	NeedsBody      bool             `json:"needs_body,omitempty"`
@@ -135,6 +136,11 @@ func LoadStages(path string) (Stages, error) {
 	for _, d := range c.Stages {
 		// The source may be any stage name, including one whose verdicts were
 		// imported rather than produced by a configured stage.
+		if d.Type == "sender_cache" {
+			if source, ok := c.Stage(d.Source); ok && (source.Type == "attention" || source.Attention) {
+				return c, errors.New("attention findings cannot be cached by sender")
+			}
+		}
 		if d.Type == "sender_cache" && d.Source == d.Name {
 			return c, fmt.Errorf("config: %s: stage %q cannot use its own verdicts as its source", path, d.Name)
 		}
@@ -146,6 +152,9 @@ func LoadStages(path string) (Stages, error) {
 }
 
 func (d *StageDef) normalize() error {
+	if d.Attention && d.Type == "sender_cache" {
+		return errors.New("attention stages cannot use sender caching")
+	}
 	if d.Type != "hook" && (d.NeedsSource || len(d.Senders) > 0) {
 		return errors.New("needs_source and senders are only supported by hook stages")
 	}
@@ -169,6 +178,11 @@ func (d *StageDef) normalize() error {
 				}
 			}
 		}
+	case "attention":
+		if len(d.Questions) == 0 && d.Question == nil {
+			d.Questions = stage.AttentionQuestions()
+		}
+		fallthrough
 	case "jev":
 		if d.Question != nil && d.Questions != nil {
 			return errors.New(`a jev stage takes "question" or "questions", not both`)
@@ -215,7 +229,7 @@ func (d *StageDef) normalize() error {
 			return errors.New("min_verdicts must be at least 1")
 		}
 	default:
-		return fmt.Errorf("unknown type %q (want allowlist, honeypot, jev, exec, hook, sender_cache or template)", d.Type)
+		return fmt.Errorf("unknown type %q (want allowlist, honeypot, jev, attention, exec, hook, sender_cache or template)", d.Type)
 	}
 	return nil
 }

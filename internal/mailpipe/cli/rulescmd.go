@@ -9,6 +9,7 @@ import (
 
 	"github.com/mrothroc/agentio"
 	"github.com/mrothroc/mailpipe/internal/mailpipe/config"
+	"github.com/mrothroc/mailpipe/pkg/attention"
 	"github.com/mrothroc/mailpipe/pkg/mailbox"
 	"github.com/mrothroc/mailpipe/pkg/rules"
 	"github.com/mrothroc/mailpipe/pkg/stage"
@@ -45,7 +46,15 @@ func assessSenders(ctx context.Context, s *commandStore, srv rules.ManagedServic
 		return nil, err
 	}
 	known := stage.NewAllowlist("rules", c.SelfAddresses, c.SelfDomains, contacts, nil) // automated senders stay protected from the blocklist
+	items, err := s.attentionItems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	protected := attentionSenders(items)
 	protect := func(sender string) string {
+		if protectsSender(sender, protected) {
+			return "unresolved_attention"
+		}
 		if c.Policy.Keeps(sender) {
 			return "keep_sender"
 		}
@@ -114,7 +123,18 @@ func blocklistDiff(ctx context.Context, s *commandStore, g mailbox.Provider, srv
 	if err != nil {
 		return nil, err
 	}
-	desired := append(rules.Desired(rules.Blocked(cs)), rules.DesiredJunk(c.Policy.JunkSenders)...)
+	items, err := s.attentionItems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	protected := attentionSenders(items)
+	junk := []string{}
+	for _, sender := range c.Policy.JunkSenders {
+		if !protectsSender(sender, protected) {
+			junk = append(junk, sender)
+		}
+	}
+	desired := append(rules.Desired(rules.Blocked(cs)), rules.DesiredJunk(junk)...)
 	changes := rules.Diff(desired, server)
 	if len(changes) == 0 {
 		return nil, agentio.NewDataError("no sender is blocked or junked and no managed rules are on the server", "mailpipe rules senders")
@@ -237,7 +257,25 @@ func newRulesCommand(deps Deps) *cobra.Command {
 				return nil
 			}
 			const retry = "mailpipe rules apply --execute"
-			done, runErr := srv.ExecuteReviewed(ctx, changes)
+			done := 0
+			runErr := s.bound.WithAttentionGuard(ctx, func(items []attention.Item) error {
+				protected := attentionSenders(items)
+				for _, change := range changes {
+					if change.Op == rules.Same || change.Op == rules.Delete {
+						continue
+					}
+					for _, sender := range change.Rule.Senders {
+						for address := range protected {
+							if strings.EqualFold(address, sender) || strings.HasPrefix(sender, "@") && strings.HasSuffix(address, strings.ToLower(sender)) {
+								return agentio.NewStaleError("unresolved attention now protects a sender in this rule update", "mailpipe rules diff")
+							}
+						}
+					}
+				}
+				var e error
+				done, e = srv.ExecuteReviewed(ctx, changes)
+				return e
+			})
 			tableErr := changesTable(agent, changes)
 			if runErr != nil { // the failed write matters more than the table
 				what := fmt.Sprintf("made %d of %d changes, then %v", done, n, runErr)

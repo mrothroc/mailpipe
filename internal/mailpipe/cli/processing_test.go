@@ -21,7 +21,7 @@ func TestAccountProcessingConsentMatrix(t *testing.T) {
 			defer db.Close()
 			c := config.Config{Provider: provider, AccountID: string(a.ID)}
 			s := &commandStore{bound: db, cfg: c}
-			for _, kind := range []string{"jev", "template", "exec", "hook"} {
+			for _, kind := range []string{"attention", "jev", "template", "exec", "hook"} {
 				e := authorizeProcessing(s, kind)
 				if (e == nil) != (provider == "graph") {
 					t.Fatal("legacy Graph/Yahoo nil consent distinction lost")
@@ -30,7 +30,7 @@ func TestAccountProcessingConsentMatrix(t *testing.T) {
 			for _, models := range []bool{false, true} {
 				for _, external := range []bool{false, true} {
 					s.cfg.Processing = &config.Processing{Version: 1, AccountID: string(a.ID), Models: models, ExternalStages: external}
-					for _, kind := range []string{"jev", "template", "exec", "hook"} {
+					for _, kind := range []string{"attention", "jev", "template", "exec", "hook"} {
 						want := models
 						if kind == "exec" || kind == "hook" {
 							want = external
@@ -47,7 +47,7 @@ func TestAccountProcessingConsentMatrix(t *testing.T) {
 				}
 			}
 			s.cfg.Processing = &config.Processing{Version: 1, AccountID: "another", Models: true, ExternalStages: true}
-			for _, kind := range []string{"jev", "template", "exec", "hook"} {
+			for _, kind := range []string{"attention", "jev", "template", "exec", "hook"} {
 				if authorizeProcessing(s, kind) == nil {
 					t.Fatal("wrong-account consent accepted")
 				}

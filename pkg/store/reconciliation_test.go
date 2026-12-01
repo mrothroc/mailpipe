@@ -365,7 +365,7 @@ func TestReconciliationReceiptSchemaV1Upgrade(t *testing.T) {
 				t.Fatalf("v1 history changed: %v", e)
 			}
 			var version int
-			if e = db.QueryRow("pragma user_version").Scan(&version); e != nil || version != 2 {
+			if e = db.QueryRow("pragma user_version").Scan(&version); e != nil || version != schemaVersion {
 				t.Fatalf("version: %d %v", version, e)
 			}
 			var count int
