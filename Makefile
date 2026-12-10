@@ -1,6 +1,7 @@
 .PHONY: check fmt-check vet test build docs docs-check security secrets go-version-check vuln-check modules-check install-hooks install-security-tools
 
 BIN := bin/mailpipe
+TEST_TIMEOUT ?= 20m
 GITLEAKS_VERSION := v8.30.1
 GOVULNCHECK_VERSION := v1.9.0
 export PATH := $(CURDIR)/bin:$(PATH)
@@ -14,7 +15,7 @@ vet:
 	go vet ./...
 
 test:
-	MAILPIPE_REQUIRE_RENDER_TESTS=1 go test -race -count=1 ./...
+	MAILPIPE_REQUIRE_RENDER_TESTS=1 go test -race -count=1 -timeout=$(TEST_TIMEOUT) ./...
 
 build: security
 	go build -o $(BIN) ./cmd/mailpipe

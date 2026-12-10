@@ -44,6 +44,6 @@ func NewRootCommand(deps Deps) *cobra.Command {
 		return newExitErr(code, agentio.NewReported(code))
 	})
 	root.AddCommand(newAttentionCommand(deps))
-	root.AddCommand(newAttachmentsCommand(deps), newAccountCommand(deps), newConfigCommand(deps), newAuthCommand(deps), newSyncCommand(deps), newLsCommand(deps), newShowCommand(deps), newStagesCommand(), newRunCommand(deps), newVerdictsCommand(deps), newImportCommand(deps), newPlanCommand(deps), newApplyCommand(deps), newActionsCommand(deps), newRulesCommand(deps), newDigestCommand(deps), newSaveCommand(deps), newTemplatesCommand(deps), newFileCommand(deps))
+	root.AddCommand(newArchiveCommand(deps), newAttachmentsCommand(deps), newAccountCommand(deps), newConfigCommand(deps), newAuthCommand(deps), newSyncCommand(deps), newLsCommand(deps), newShowCommand(deps), newStagesCommand(), newRunCommand(deps), newVerdictsCommand(deps), newImportCommand(deps), newPlanCommand(deps), newApplyCommand(deps), newActionsCommand(deps), newRulesCommand(deps), newDigestCommand(deps), newSaveCommand(deps), newTemplatesCommand(deps), newFileCommand(deps))
 	return root
 }

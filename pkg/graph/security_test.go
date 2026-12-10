@@ -75,3 +75,39 @@ func TestSameOriginRedirectKeepsAuthAndCustomRedirectPolicy(t *testing.T) {
 		t.Fatalf("custom policy lost: %v", err)
 	}
 }
+
+func TestPreviewArchive308RedirectRetainsAuthAndRejectsOutsideOrigin(t *testing.T) {
+	for _, outside := range []bool{false, true} {
+		t.Run(fmt.Sprint(outside), func(t *testing.T) {
+			var leaked atomic.Int32
+			evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { leaked.Add(1); fmt.Fprint(w, `{}`) }))
+			defer evil.Close()
+			c, _ := client(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "Bearer TOKEN" {
+					t.Error("missing pinned authentication")
+				}
+				if strings.Contains(r.URL.Path, "/main/") {
+					target := "/beta/users/aux/mailFolders/f/messages"
+					if outside {
+						target = evil.URL + "/collect"
+					}
+					http.Redirect(w, r, target, http.StatusPermanentRedirect)
+					return
+				}
+				fmt.Fprint(w, `{"value":[]}`)
+			})
+			c.Base += "/beta"
+			var p graph.Page
+			err := c.Get(context.Background(), "/users/main/mailFolders/f/messages", nil, &p)
+			if outside && err == nil {
+				t.Fatal("untrusted redirect accepted")
+			}
+			if !outside && err != nil {
+				t.Fatal(err)
+			}
+			if leaked.Load() != 0 {
+				t.Fatal("credentials escaped origin")
+			}
+		})
+	}
+}

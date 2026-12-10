@@ -31,7 +31,8 @@ files; use the established writers rather than inventing path handling.
 
 Tests drive the real command tree through `env.run` in `cli_test.go`, using fake
 collaborators, temporary stores and invented configuration. `TestMain` isolates
-overflow output. Include meaningful provider capability, stale identity and
+default private paths, and the command fixture supplies invented policy.
+Include meaningful provider capability, stale identity and
 offline cases when changing these paths; a fake Graph alone cannot establish
 Yahoo behavior. Real renderer verification is described in
 [development](development.md).

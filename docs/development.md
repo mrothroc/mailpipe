@@ -6,6 +6,10 @@ The native pre-commit hook runs Gitleaks on the **staged diff**, with secret val
 
 ## Build gate
 
+The full race suite can exceed Go's default per-package timeout on macOS. The
+[Makefile](../Makefile) sets a longer timeout, configurable with `TEST_TIMEOUT`;
+this changes the time budget without dropping tests or rendering checks.
+
 Both `make build` and `make check` include `make security`:
 
 | Target | Check |
