@@ -8,6 +8,8 @@ A stage receives a message as JSON: metadata, plus the readable body when the st
 
 An **external stage** is any executable. It reads the message on stdin, writes the verdict on stdout, and uses stderr and its exit code as Unix does. `examples/stages/newsletter.sh` is a working example.
 
+For consequential mail detection and durable owner review, see [attention](attention.md).
+
 ## Stage types
 
 Stages are defined in the private `~/mail/stages.json`; `examples/stages.example.json` shows a starting configuration with invented values. Optional stages must be added explicitly. Defaults (thresholds, models, timeouts) are set in `internal/mailpipe/config/stages.go`.

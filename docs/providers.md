@@ -1,5 +1,8 @@
 # Provider setup
 
+For implementation work, read the [provider development handoff](provider-development.md)
+and its linked ADRs before changing provider capabilities.
+
 Select separate private configuration and database files for each account. Set
 `MAILPIPE_CONFIG` and `MAILPIPE_DB` consistently for every command in that session;
 set stages, templates and output overrides too when those differ. See the
@@ -13,6 +16,10 @@ on its first successful sync to the authenticated immutable mailbox subject.
 An existing mirror requires [explicit historical attribution](recovery.md).
 `account show` reports configuration, not a fresh authentication or database
 verification. Use the command's actual failure to distinguish these states.
+
+For read-only searches of an Exchange Online Archive, see the opt-in
+[archive preview guide](online-archive.md). Normal `sync --folder archive` reads
+only the ordinary Archive folder in the primary mailbox.
 
 ## Yahoo read-only setup
 

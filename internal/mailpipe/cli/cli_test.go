@@ -26,12 +26,20 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	// The default overflow directory is real private data (~/mail/out); no test may reach it.
+	// Default runtime paths contain private data; tests must never inherit them.
 	dir, err := os.MkdirTemp("", "mailpipe-cli-overflow-")
 	if err != nil {
 		panic(err)
 	}
 	_ = os.Setenv("MAILPIPE_OUT_DIR", dir)
+	for key, name := range map[string]string{
+		"MAILPIPE_CONFIG": "config.json", "MAILPIPE_STAGES": "stages.json",
+		"MAILPIPE_TEMPLATES": "templates.json", "MAILPIPE_DB": "mail.db",
+	} {
+		if err := os.Setenv(key, filepath.Join(dir, name)); err != nil {
+			panic(err)
+		}
+	}
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
@@ -414,9 +422,25 @@ type env struct {
 	rendered     []string // pages passed to Render
 }
 
+func TestCommandEnvironmentOwnsPolicyFixture(t *testing.T) {
+	newEnv(t)
+	want := filepath.Join(filepath.Dir(config.DefaultPath()), "stages.json")
+	if got := config.DefaultStagesPath(); got != want {
+		t.Fatalf("policy path %q is not the test-owned fixture %q", got, want)
+	}
+	if _, err := config.LoadStages(want); err != nil {
+		t.Fatalf("test policy is unavailable: %v", err)
+	}
+}
+
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	t.Setenv("MAILPIPE_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	policyPath := filepath.Join(filepath.Dir(config.DefaultPath()), "stages.json")
+	t.Setenv("MAILPIPE_STAGES", policyPath)
+	if err := os.WriteFile(policyPath, []byte(`{"stages":[{"name":"known","type":"allowlist"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := config.Save(config.DefaultPath(), config.Config{ClientID: "11111111-1111-4111-8111-111111111111", TenantID: "22222222-2222-4222-8222-222222222222"}); err != nil {
 		t.Fatal(err)
 	}

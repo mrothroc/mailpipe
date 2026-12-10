@@ -13,6 +13,7 @@ import (
 
 	"github.com/mrothroc/agentio"
 	"github.com/mrothroc/mailpipe/internal/mailpipe/config"
+	"github.com/mrothroc/mailpipe/pkg/attention"
 	"github.com/mrothroc/mailpipe/pkg/document"
 	"github.com/mrothroc/mailpipe/pkg/graph"
 	"github.com/mrothroc/mailpipe/pkg/keychain"
@@ -46,7 +47,7 @@ func stagesError(err error) error {
 
 func needsBody(d config.StageDef) bool {
 	switch d.Type {
-	case "jev", "template":
+	case "attention", "jev", "template":
 		return true
 	case "exec", "hook":
 		return d.NeedsBody
@@ -137,10 +138,13 @@ func buildStage(ctx context.Context, deps Deps, c config.Stages, d config.StageD
 			return prior, nil
 		}
 		return stage.NewSenderCache(d.Name, d.Source, d.Label, d.MinVerdicts, lookup), nil
-	case "jev":
+	case "attention", "jev":
 		client, err := jevClient(ctx, deps, c, d, s)
 		if err != nil {
 			return nil, err
+		}
+		if d.Type == "attention" {
+			return stage.NewAttention(d.Name, client, d.Questions, d.Threshold, stage.NewBudget(maxCost)), nil
 		}
 		return stage.NewJev(d.Name, client, d.Questions, d.Threshold, stage.NewBudget(maxCost)), nil
 	case "template":
@@ -298,6 +302,8 @@ func newRunCommand(deps Deps) *cobra.Command {
 			var pending []store.Message
 			if rerun {
 				pending, err = s.Messages(ctx, filter)
+			} else if def.Type == "attention" || def.Attention {
+				pending, err = s.pendingAttention(ctx, filter, name)
 			} else {
 				pending, err = s.Pending(ctx, filter, name)
 			}
@@ -330,11 +336,15 @@ func newRunCommand(deps Deps) *cobra.Command {
 				v := store.Verdict{N: r.Message.N, Stage: name, Error: errText(r.Err), CostUSD: r.Verdict.CostUSD}
 				if r.Err == nil || r.Protected {
 					v.Error = ""
+					v.Attention = r.Verdict.Attention
 					v.Labels, v.Scores, v.Action, v.Reason = r.Verdict.Labels, r.Verdict.Scores, r.Verdict.Action, r.Verdict.Reason
 					v.CostUSD, v.Final, v.Provenance = r.Verdict.CostUSD, r.Verdict.Final, r.Verdict.Provenance
 				}
-				if errors.Is(r.Err, stage.ErrFatal) && !r.Protected {
+				if errors.Is(r.Err, stage.ErrFatal) && !r.Protected && def.Type != "attention" && !def.Attention {
 					return nil // a run-level failure is reported once, not stored against this message
+				}
+				if (def.Type == "attention" || def.Attention) && r.Protected && len(v.Attention) == 0 {
+					v.Attention = []attention.Finding{{Key: "content_review", Reason: "Complete message content is unavailable", RequestedAction: "Inspect the original message and attachments", Evidence: "Content assessment was incomplete", Uncertainty: "No safe conclusion can be drawn from incomplete content"}}
 				}
 				rows = append(rows, runRow{pos: pos[r.Message.N], Result: r})
 				return s.AddVerdict(ctx, v)

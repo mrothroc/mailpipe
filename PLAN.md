@@ -1,5 +1,31 @@
 # Roadmap
 
+## Attention, archive and provider handoff publication
+
+### Objective
+Publish the approved attention and archive features and leave a clear provider-development handoff.
+
+### Current State Assessment
+Attention is pushed in draft PR #25; its clean-runner CI lacks an isolated policy fixture. Archive preview is tested but uncommitted. Yahoo is a released read-only pilot; Gmail remains future work.
+
+### Success Criteria
+The CLI regression passes without private settings, the complete release gate and GitHub CI pass on the published source, archive changes are reviewed and committed, and the handoff guide identifies contracts and unimplemented work. The tag, source archive and Homebrew formula agree.
+
+### Technical Design
+Finish this existing walking skeleton without expanding provider scope. Isolate test-owned configuration rather than relying on the developer's home directory. Keep archive reads outside the actionable mirror. Document implementation entry points and decisions still needed for writable providers.
+
+### Implementation Steps
+1. Add a failing isolation regression, supply invented test policy and isolate default private paths; run focused CLI regressions.
+2. Review the archive source and public fixtures, add a modular provider handoff guide, and run the full release gate.
+3. Run one automated review for the newly published archive/isolation changes, disposition findings, commit and push only intended files.
+4. Verify CI, merge the approved PR, tag the merged source, verify its archive, update the existing tap and verify its checks.
+
+### Monitoring and Alerting
+Use focused regression output, make check, PR checks and formula tests as evidence. Record incomplete checks explicitly.
+
+### Security Considerations
+No private configuration, mail, reports or credentials enter source/review artifacts. Tests use invented data and isolated paths. Archive authentication remains explicit and account-pinned. No live mailbox operations or private policy changes are part of publication.
+
 mailpipe separates mailbox synchronisation, classification, user policy and reviewed actions. Personal operational notes and deployment history belong outside this repository.
 
 ## Implemented capabilities
@@ -20,7 +46,7 @@ mailpipe separates mailbox synchronisation, classification, user policy and revi
   complete read evidence and verified live anchors; preserved local identities
   and audit history. See [reconciliation](docs/graph-reconciliation.md).
 
-See [architecture](docs/architecture.md), [stages](docs/stages.md), [hooks](docs/hooks.md), [policy](docs/policy.md), [filing](docs/filing.md) and [operations](docs/operations.md).
+See [architecture](docs/architecture.md), [stages](docs/stages.md), [attention](docs/attention.md), [hooks](docs/hooks.md), [policy](docs/policy.md), [filing](docs/filing.md) and [operations](docs/operations.md).
 
 ## Future work
 

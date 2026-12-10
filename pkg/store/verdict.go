@@ -4,12 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+	"github.com/mrothroc/mailpipe/pkg/attention"
 	"time"
 )
 
 // Verdict is one stage's recorded judgement of a message, or the error that
 // prevented one (Error non-empty).
 type Verdict struct {
+	Attention  []attention.Finding `json:"attention,omitempty"`
 	ID         int64
 	N          int64
 	Stage      string
@@ -31,12 +34,7 @@ type execer interface {
 
 // AddVerdict records v; At defaults to now (UTC, RFC 3339).
 func (s *Store) AddVerdict(ctx context.Context, v Verdict) error {
-	done, guardErr := s.legacy(ctx)
-	if guardErr != nil {
-		return guardErr
-	}
-	defer done()
-	return addVerdict(ctx, s.db, v)
+	return s.AddVerdicts(ctx, []Verdict{v})
 }
 
 // AddVerdicts records vs in one transaction: all of them, or none.
@@ -46,7 +44,11 @@ func (s *Store) AddVerdicts(ctx context.Context, vs []Verdict) error {
 		return guardErr
 	}
 	defer done()
-
+	for _, v := range vs {
+		if len(v.Attention) > 0 {
+			return fmt.Errorf("attention: structured findings require an account-bound store")
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -61,6 +63,14 @@ func (s *Store) AddVerdicts(ctx context.Context, vs []Verdict) error {
 }
 
 func addVerdict(ctx context.Context, db execer, v Verdict) error {
+	if len(v.Attention) > 16 {
+		return fmt.Errorf("attention: too many findings")
+	}
+	for _, f := range v.Attention {
+		if e := f.Validate(); e != nil {
+			return e
+		}
+	}
 	if v.At == "" {
 		v.At = time.Now().UTC().Format(time.RFC3339)
 	}
@@ -75,7 +85,10 @@ func addVerdict(ctx context.Context, db execer, v Verdict) error {
 	_, err = db.ExecContext(ctx, `insert into verdicts (n, stage, labels, scores, action, reason, cost_usd, final,
 		provenance, error, at) values (?,?,?,?,?,?,?,?,?,?,?)`,
 		v.N, v.Stage, string(labels), string(scores), v.Action, v.Reason, v.CostUSD, v.Final, v.Provenance, v.Error, v.At)
-	return err
+	if err != nil {
+		return err
+	}
+	return recordAttention(ctx, db, v)
 }
 
 func nonNil(s []string) []string {

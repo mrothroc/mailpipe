@@ -37,7 +37,13 @@ configuration edits have no implicit dry-run mode.
    than assuming a fixed daily window. Use `--labelled stage:label` where a stage
    depends on earlier labels, and explicit cost caps for paid calls. Old messages
    with time-sensitive verdicts may need `--rerun` even without new mail.
-   See [stages](stages.md).
+   See [stages](stages.md). Run configured attention assessment over every new
+   Inbox message, including allowlisted mail; do not scope it to a category label.
+   Before filing or deletion, inspect `mailpipe attention list` and report its
+   visible unresolved items first, including older outstanding obligations.
+   Distinguish a clear queue from incomplete or unconfigured assessment. Owner
+   replies authorizing resolution/dismissal are separate from classifier output;
+   see [attention](attention.md).
 4. **Review filing before the final deletion plan.** Run the configured template
    stage, `file draft --out <new file>` and the owner queue. Drafting records
    `filing:pending`; policy must protect records awaiting filing. Exit 4 with

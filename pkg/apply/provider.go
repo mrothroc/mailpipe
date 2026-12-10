@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/mrothroc/mailpipe/pkg/attention"
 	"github.com/mrothroc/mailpipe/pkg/mailbox"
 	"github.com/mrothroc/mailpipe/pkg/store"
 )
@@ -76,7 +77,7 @@ func RunBound(ctx context.Context, s *store.AccountStore, p mailbox.Provider, id
 			if !errors.Is(e, mailbox.ErrStaleIdentity) {
 				return sum, e
 			}
-			outcomes[i].Detail = "stored message changed; review a fresh plan"
+			outcomes[i].Detail = "stored message changed or unresolved attention; review a fresh plan"
 			continue
 		}
 		requests[i] = r
@@ -139,46 +140,76 @@ func RunBound(ctx context.Context, s *store.AccountStore, p mailbox.Provider, id
 	var returned []mailbox.State
 	var mutationErrors []error
 	var runErr error
-	if opts.Execute && len(mutations) > 0 {
-		if batch, ok := p.(reviewedBatch); ok {
-			returned, mutationErrors, runErr = batch.TrashBatch(ctx, mutations)
-		} else {
-			returned = make([]mailbox.State, len(mutations))
-			mutationErrors = make([]error, len(mutations))
-			for j, r := range mutations {
-				returned[j], mutationErrors[j] = mailbox.ApplyReviewed(ctx, p, mailbox.Trash, r)
-				if mutationErrors[j] != nil {
-					runErr = mutationErrors[j]
-					break
-				}
+	mutationAttempted := false
+	guardErr := s.WithAttentionGuard(ctx, func(items []attention.Item) error {
+		blocked := map[int64]bool{}
+		for _, item := range items {
+			if attention.Unresolved(item.State) {
+				blocked[item.N] = true
 			}
 		}
-		if len(returned) != len(mutations) || len(mutationErrors) != len(mutations) {
-			runErr = errors.Join(runErr, errors.New("apply: uncertain incomplete mutation results; reconcile before retry"))
-		}
+		filteredReady := []int{}
+		filteredMutations := []mailbox.ReviewedAction{}
 		for j, i := range ready {
-			outcomes[i].Status = store.ActionFailed
-			if j < len(returned) && j < len(mutationErrors) && mutationErrors[j] == nil && returned[j].Ref.MessageID != "" {
-				result := returned[j]
-				proofErr := result.Validate(p.Account().ID)
-				if proofErr == nil && (result.Ref.MessageID != mutations[j].Expected.Ref.MessageID || result.Metadata.InternetMessageID != mutations[j].Expected.Metadata.InternetMessageID || !strings.EqualFold(strings.TrimSpace(result.Metadata.Sender.Address), strings.TrimSpace(mutations[j].Expected.Metadata.Sender.Address))) {
-					proofErr = errors.New("apply: returned identity requires reconciliation")
-				}
-				if proofErr != nil {
-					mutationErrors[j] = proofErr
-					runErr = errors.Join(runErr, proofErr)
-				} else {
-					outcomes[i].Status = store.ActionMoved
-					continue
-				}
-			}
-			if j < len(mutationErrors) && mutationErrors[j] != nil {
-				outcomes[i].Detail = "move: " + mutationErrors[j].Error()
+			if blocked[entries[i].Item.N] {
+				outcomes[i].Status = store.ActionSkipped
+				outcomes[i].Detail = "unresolved attention; owner decision required"
 			} else {
-				outcomes[i].Detail = "move: uncertain outcome; reconcile before retry"
+				filteredReady = append(filteredReady, i)
+				filteredMutations = append(filteredMutations, mutations[j])
 			}
 		}
+		ready, mutations = filteredReady, filteredMutations
+		if opts.Execute && len(mutations) > 0 {
+			mutationAttempted = true
+			if batch, ok := p.(reviewedBatch); ok {
+				returned, mutationErrors, runErr = batch.TrashBatch(ctx, mutations)
+			} else {
+				returned = make([]mailbox.State, len(mutations))
+				mutationErrors = make([]error, len(mutations))
+				for j, r := range mutations {
+					returned[j], mutationErrors[j] = mailbox.ApplyReviewed(ctx, p, mailbox.Trash, r)
+					if mutationErrors[j] != nil {
+						runErr = mutationErrors[j]
+						break
+					}
+				}
+			}
+			if len(returned) != len(mutations) || len(mutationErrors) != len(mutations) {
+				runErr = errors.Join(runErr, errors.New("apply: uncertain incomplete mutation results; reconcile before retry"))
+			}
+			for j, i := range ready {
+				outcomes[i].Status = store.ActionFailed
+				if j < len(returned) && j < len(mutationErrors) && mutationErrors[j] == nil && returned[j].Ref.MessageID != "" {
+					result := returned[j]
+					proofErr := result.Validate(p.Account().ID)
+					if proofErr == nil && (result.Ref.MessageID != mutations[j].Expected.Ref.MessageID || result.Metadata.InternetMessageID != mutations[j].Expected.Metadata.InternetMessageID || !strings.EqualFold(strings.TrimSpace(result.Metadata.Sender.Address), strings.TrimSpace(mutations[j].Expected.Metadata.Sender.Address))) {
+						proofErr = errors.New("apply: returned identity requires reconciliation")
+					}
+					if proofErr != nil {
+						mutationErrors[j] = proofErr
+						runErr = errors.Join(runErr, proofErr)
+					} else {
+						outcomes[i].Status = store.ActionMoved
+						continue
+					}
+				}
+				if j < len(mutationErrors) && mutationErrors[j] != nil {
+					outcomes[i].Detail = "move: " + mutationErrors[j].Error()
+				} else {
+					outcomes[i].Detail = "move: uncertain outcome; reconcile before retry"
+				}
+			}
+		}
+		return nil
+	})
+	if guardErr != nil {
+		if !mutationAttempted {
+			return sum, guardErr
+		}
+		runErr = errors.Join(runErr, fmt.Errorf("attention protection transaction failed after remote execution; reconcile outcomes before retry: %w", guardErr))
 	}
+
 	if opts.Execute && len(outcomes) > 0 {
 		attempts := make([]store.BoundAction, len(outcomes))
 		resultByIndex := map[int]*mailbox.State{}

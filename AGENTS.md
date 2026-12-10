@@ -7,6 +7,7 @@ binary's `--help`; use `bin/mailpipe` when checking the built checkout.
 - Read [the documentation index](docs/README.md) for task-specific guidance.
   [Operations](docs/operations.md) covers scans and approval;
   [recovery](docs/recovery.md) covers identity, migration and interrupted work.
+  Lead scan reports with [unresolved attention](docs/attention.md).
 - Keep private mail, settings, templates, classifiers, reports and outputs outside
   the repository (normally `~/mail`). Public fixtures use invented example domains;
   never copy personal senders, vendors, retention choices or classifier names.

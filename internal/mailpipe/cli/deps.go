@@ -12,6 +12,7 @@ import (
 	"github.com/mrothroc/agentio"
 	"github.com/mrothroc/mailpipe/internal/mailpipe/config"
 	"github.com/mrothroc/mailpipe/pkg/graph"
+	"github.com/mrothroc/mailpipe/pkg/grapharchive"
 	"github.com/mrothroc/mailpipe/pkg/graphmail"
 	"github.com/mrothroc/mailpipe/pkg/imapauth"
 	"github.com/mrothroc/mailpipe/pkg/imapmail"
@@ -62,8 +63,11 @@ type Deps struct {
 	NewIMAP         func(imapmail.Config, imapmail.CredentialFunc) (*imapmail.Client, error)
 	// SaveConfig follows config.Save's acknowledgement contract: failure may
 	// publish nonready state, while ready publication is the final operation.
-	SaveConfig   func(string, config.Config) error
-	Auth         func() (Authenticator, error)
+	SaveConfig func(string, config.Config) error
+	Auth       func() (Authenticator, error)
+	// ArchiveAuth requests extra permissions only for explicit preview operations.
+	ArchiveAuth  func() (Authenticator, error)
+	ArchiveGraph func(Authenticator) grapharchive.Getter
 	Store        func(path string) (*store.Store, error)
 	AccountStore func(context.Context, string, mailbox.Account) (*store.AccountStore, error)
 	Provider     func(context.Context) (mailbox.Provider, error)
@@ -87,15 +91,12 @@ func DefaultDeps() Deps {
 			}
 			return imapauth.NewKeychain(keychain.New(imapauth.Service, nil).WithLock(filepath.Join(home, "mail", "imap-keychain-v1.lock"))), nil
 		},
-		Auth: func() (Authenticator, error) {
-			cfg, err := config.Load(config.DefaultPath())
-			if err != nil {
-				return nil, err
-			}
-			// The lock sits beside the configuration, so every mailpipe process
-			// using this configuration shares it.
-			kc := keychain.New(keychainService, nil).WithLock(filepath.Join(filepath.Dir(config.DefaultPath()), "keychain.lock"))
-			return msauth.New(msauth.Config{ClientID: cfg.ClientID, TenantID: cfg.TenantID, Scopes: scopes}, kc)
+		Auth:        func() (Authenticator, error) { return graphAuth(scopes) },
+		ArchiveAuth: func() (Authenticator, error) { return graphAuth([]string{"Mail.Read", "User.Read.All"}) },
+		ArchiveGraph: func(a Authenticator) grapharchive.Getter {
+			c := graph.New(a.Token)
+			c.Base = "https://graph.microsoft.com/beta"
+			return c
 		},
 		Store:        store.Open,
 		AccountStore: store.OpenAccount,
@@ -164,4 +165,13 @@ func classify(err error) error {
 		}
 	}
 	return err
+}
+
+func graphAuth(requested []string) (Authenticator, error) {
+	cfg, err := config.Load(config.DefaultPath())
+	if err != nil {
+		return nil, err
+	}
+	kc := keychain.New(keychainService, nil).WithLock(filepath.Join(filepath.Dir(config.DefaultPath()), "keychain.lock"))
+	return msauth.New(msauth.Config{ClientID: cfg.ClientID, TenantID: cfg.TenantID, Scopes: requested}, kc)
 }
